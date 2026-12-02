@@ -4,4 +4,4 @@ To report a vulnerability in the Foredeck plugin for Claude Code, email security
 
 Include the plugin version, what you found and how to reproduce it. We'll confirm we've received it.
 
-To choose when you upgrade, add this marketplace at a full commit SHA, so an update is always a change you made.
+To choose when you upgrade, add this marketplace at a full commit SHA, so an update is always a change you made. The [README](README.md#choose-when-you-upgrade) says how.

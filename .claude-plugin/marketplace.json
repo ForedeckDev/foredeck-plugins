@@ -1,0 +1,16 @@
+{
+  "name": "foredeck",
+  "owner": { "name": "Foredeck", "email": "contact@foredeck.ai" },
+  "metadata": {
+    "description": "Foredeck's plugins for Claude Code. Foredeck is invite-only for now, and the plugin needs a Foredeck account."
+  },
+  "plugins": [
+    {
+      "name": "foredeck",
+      "source": "./plugins/foredeck",
+      "description": "Pick up the next task from your Foredeck queue, connect by signing in through the browser, and give your agent the Foredeck MCP tools.",
+      "homepage": "https://foredeck.ai/docs",
+      "license": "Apache-2.0"
+    }
+  ]
+}

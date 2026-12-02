@@ -1,0 +1,28 @@
+{
+  "description": "Names the session after the Foredeck task it's working on, such as F-787.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*foredeck.*__(pick_up_next_task|update_task|create_task)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-title.cjs\" claim",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-title.cjs\" title",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

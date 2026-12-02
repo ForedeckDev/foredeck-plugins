@@ -1,0 +1,8 @@
+{
+  "name": "foredeck",
+  "version": "0.18.0",
+  "description": "Pick up the next task from your Foredeck queue, and give your agent the Foredeck tools.",
+  "author": {
+    "name": "Foredeck"
+  }
+}
