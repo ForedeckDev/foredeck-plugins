@@ -75,14 +75,14 @@ This check is broken only when a Change is stuck. Foredeck doesn't go back for o
 
 **Which service.** A deploy marker doesn't register a service, so list_services can be empty for a team that only uses the Action. Take service names from the workflows' `service:` inputs. With none set, the service is the repository's name in lowercase, without the owner. Call list_deployments for each. Its rows have an env, a version, a sha, a source and a timestamp. A row whose source is `otlp` is a version seen in telemetry, not a reported deploy marker. It carries no range of commits. It ships a Change only when its version is a full 40-character commit SHA: then use the version as that row's commit. Otherwise don't count it as a marker.
 
-**What counts as production.** Read the service's rows in list_services. If any environment of the service has `production` set, only the environments set to true count, spelled exactly. If none has it set, or the service has no row, `production`, `prod` and `default` count, in any letter case.
+**What counts as production.** Read the service's rows in list_services. If any environment of the service has `production` set, only the environments set to true count, in any letter case. If none has it set, or the service has no row, `production`, `prod` and `default` count, in any letter case.
 
 **Deploys.** Read `gh api 'repos/{owner}/{repo}/deployments?per_page=30'` (each one's environment, creator and SHA), the latest status of a few (`gh api repos/{owner}/{repo}/deployments/<id>/statuses`), and which workflow jobs have `environment:` or a `command: deploy` step.
 
 - **Working:** markers arrive for the environment the team deploys production to, that environment counts, and merged Changes go live.
 - **Not set up:** nothing reports deploys, and the repo shows no sign it deploys from GitHub. Say what to add when it does.
 - **Broken:**
-  - **The environment doesn't count.** Markers arrive for an environment such as `live`, and no Change goes live. Fix: name the service's production environments in Foredeck (on the service, or as `production_envs` in its `foredeck.yaml`), or deploy under a name that counts.
+  - **The environment doesn't count.** Markers arrive for an environment such as `live`, and no Change goes live. Fix: name the service's production environments in Foredeck, as `production_envs` in its `foredeck.yaml`, or deploy under a name that counts.
   - **A job in GitHub Actions creates the Deployments.** GitHub doesn't start another workflow for those, so the `deployment_status` trigger never fires and no marker arrives. The sign: Deployments whose creator is `github-actions[bot]`, and no markers. Deployments another app creates don't have this problem. Fix: a `command: deploy` step in that job, after the deploy.
   - **Markers carry one commit each.** The repo records no GitHub Deployments, so each marker ships only its own commit, and only the last pull request in each deploy goes live. Fix: record a GitHub Deployment per release in the deploy job, so the next marker carries every commit since. The Action's README has the step.
   - **No marker at all,** though the repo deploys.
