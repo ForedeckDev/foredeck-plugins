@@ -15,6 +15,8 @@ In Claude Code:
 
 Restart Claude Code, then run `/foredeck:login`, or say "pick up the next task on Foredeck".
 
+To set Foredeck up on a repo, run `/foredeck:setup` in it: it opens one pull request, which becomes your first Change.
+
 [The plugin's README](plugins/foredeck/README.md) has the rest: what the login can do, what the plugin runs and sends, and how to update.
 
 ## Choose when you upgrade

@@ -19,6 +19,12 @@ No tasks yet? Make one on the Work page in Foredeck, or ask your agent to file o
 
 **Never approve a code someone else sent you:** whoever started the login gets the access.
 
+## Set up a repo
+
+Run `/foredeck:setup` in a repo on GitHub, or ask your agent to set Foredeck up on it. It checks the repo first, as `/foredeck:audit` does, then shows one plan with every part that fits ticked: the workflow that reports each pull request as a Change, production environments, tasks, config as code, Flags, Foredeck Signals and headless runs. Leave out what you don't want, and run it again later to add a part.
+
+It puts everything in one pull request on a new branch, and that pull request is your first Change in Foredeck. It stops for what only you can do: approving the login, creating keys, adding secrets and merging. Its steps tell the agent never to ask for, print or read a key, and to give you the `gh secret set` command to run in your own terminal. They also tell it not to merge, push to your default branch, change repository settings or change your app's behavior. That's guidance to the model rather than a hard control, so keep your agent's permission prompts on, and read the pull request before you merge it. It needs `gh` signed in with write access to the repo. The steps are in [skills/setup/SKILL.md](skills/setup/SKILL.md).
+
 ## Check your setup
 
 Run `/foredeck:audit` in a repo, or ask your agent to check its Foredeck setup. It reads the repo with `gh` and git, and your account with the plugin's tools, then reports what's working, what's failing without an error, and the one next step. It looks at the reporting workflow, whether pull requests arrive as Changes and reach live, CI results, deploys and which environments count as production, how the workflows use their keys, config as code, and what in the repo could move to Foredeck later. To place you on the path, it also reads your tasks and your account's scorecard.
@@ -47,7 +53,7 @@ Claude Code warns that plugins can run code on your computer. This is what this 
 | **Also sends, by itself** | The repository's owner and name, read from the `origin` remote, when a task is claimed and when recent failures are listed. The plugin's version, with each request. Your machine's hostname when you log in, as the name of the connection, and Foredeck records the IP address the login came from. Your machine's timezone, when your agent makes a schedule without naming one |
 | **Sends only if you turn it on** | A count per tool name and result, if you set `FOREDECK_TELEMETRY`. Friction reports (`report_friction`, a scrubbed description of what went wrong with a Foredeck tool) aren't open to customer accounts yet, so nothing is sent |
 | **Reads on your machine** | Its own credentials file. `git` in the working folder, for the `origin` remote and to name the directories that recent failures touched. No file path is sent |
-| **Never** | Sends your prompts, the transcript or other tools' results by itself. Contacts any host except Foredeck's API, unless you set `FOREDECK_API_URL`, `FOREDECK_EXPERIMENT_API_URL` or `FOREDECK_EVENTS_WS_URL` (where `tail_logs` streams live logs from) to point it somewhere else. Foredeck's API is foredeck.ai, plus one more Foredeck address for `tail_logs`, because live logs stream over a WebSocket that foredeck.ai doesn't carry. If a firewall limits where your machine can connect, ask contact@foredeck.ai for that address. Downloads code: every dependency is inside the one server file, and nothing is fetched at install or at start |
+| **Never** | Sends your prompts, the transcript or other tools' results by itself. Contacts any host except Foredeck's API, unless you set `FOREDECK_API_URL`, `FOREDECK_EXPERIMENT_API_URL` or `FOREDECK_EVENTS_WS_URL` (where `tail_logs` streams live logs from) to point it somewhere else. Foredeck's API is foredeck.ai, plus `events.foredeck.ai` for `tail_logs`, because live logs stream over a WebSocket that foredeck.ai doesn't carry. If a firewall limits where your machine can connect, allow both. Downloads code: every dependency is inside the one server file, and nothing is fetched at install or at start |
 
 The server file isn't minified, so you can read what runs. The packages inside it and their licenses are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
 

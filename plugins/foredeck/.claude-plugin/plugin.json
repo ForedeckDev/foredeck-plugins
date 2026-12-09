@@ -1,7 +1,7 @@
 {
   "name": "foredeck",
-  "version": "0.20.1",
-  "description": "Pick up the next task from your Foredeck queue, and give your agent the Foredeck tools.",
+  "version": "0.22.1",
+  "description": "Set Foredeck up on a repo, pick up the next task from your Foredeck queue, and give your agent the Foredeck tools.",
   "author": {
     "name": "Foredeck"
   }
