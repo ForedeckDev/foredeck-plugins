@@ -11,7 +11,8 @@
         "FOREDECK_TELEMETRY": "${FOREDECK_TELEMETRY:-}",
         "DO_NOT_TRACK": "${DO_NOT_TRACK:-}",
         "FOREDECK_API_URL": "${FOREDECK_API_URL:-https://foredeck.ai/api/events}",
-        "FOREDECK_EXPERIMENT_API_URL": "${FOREDECK_EXPERIMENT_API_URL:-https://foredeck.ai/api/experiments}"
+        "FOREDECK_EXPERIMENT_API_URL": "${FOREDECK_EXPERIMENT_API_URL:-https://foredeck.ai/api/experiments}",
+        "FOREDECK_EVENTS_WS_URL": "${FOREDECK_EVENTS_WS_URL:-}"
       }
     }
   }
