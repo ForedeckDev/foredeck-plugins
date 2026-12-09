@@ -10869,7 +10869,9 @@ var require_websocket_server = __commonJS({
 var index_exports = {};
 __export(index_exports, {
   CHANGE_CREDIT_FIELDS: () => CHANGE_CREDIT_FIELDS,
+  CHANGE_LIST_FIELDS: () => CHANGE_LIST_FIELDS,
   CHANGE_OUTCOME_FIELDS: () => CHANGE_OUTCOME_FIELDS,
+  CHANGE_STATUSES: () => CHANGE_STATUSES,
   PLUGIN_UPDATE_HEADER: () => PLUGIN_UPDATE_HEADER,
   PLUGIN_VERSION_HEADER: () => PLUGIN_VERSION_HEADER,
   REGRESSED_MAX_DAYS: () => REGRESSED_MAX_DAYS,
@@ -10883,6 +10885,7 @@ __export(index_exports, {
   answerFeatureQuestion: () => answerFeatureQuestion,
   askFeatureQuestions: () => askFeatureQuestions,
   buildAlertsQuery: () => buildAlertsQuery,
+  buildChangesQuery: () => buildChangesQuery,
   buildFeaturesQuery: () => buildFeaturesQuery,
   buildMetricsQuery: () => buildMetricsQuery,
   buildRegressedQuery: () => buildRegressedQuery,
@@ -10898,7 +10901,7 @@ __export(index_exports, {
   changeCredit: () => changeCredit,
   changeOutcome: () => changeOutcome,
   checkSetupFilter: () => checkSetupFilter,
-  collectTailRecords: () => collectTailRecords,
+  collectTail: () => collectTail,
   configFromEnv: () => configFromEnv,
   convertFrictionItem: () => convertFrictionItem,
   createFeature: () => createFeature,
@@ -10930,6 +10933,7 @@ __export(index_exports, {
   linkFeatureChange: () => linkFeatureChange,
   linkScheduledRunChange: () => linkScheduledRunChange,
   listAlerts: () => listAlerts,
+  listChanges: () => listChanges,
   listDeployments: () => listDeployments,
   listFeatureAssignees: () => listFeatureAssignees,
   listFeatureDocs: () => listFeatureDocs,
@@ -10973,6 +10977,7 @@ __export(index_exports, {
   serviceMap: () => serviceMap,
   setFeaturePlan: () => setFeaturePlan,
   startDeviceLogin: () => startDeviceLogin,
+  tailHeaders: () => tailHeaders,
   titleWords: () => titleWords,
   transitionScheduledWork: () => transitionScheduledWork,
   unlinkFeatureChange: () => unlinkFeatureChange,
@@ -39486,7 +39491,7 @@ var EMPTY_COMPLETION_RESULT = {
 
 // src/build.ts
 var BUILD_SHAPE = /^[0-9a-f]{7,40}(-dirty)?$/;
-var BUILD = BUILD_SHAPE.test("9dd74a0c4b87") ? "9dd74a0c4b87" : "";
+var BUILD = BUILD_SHAPE.test("366295a5b3ac") ? "366295a5b3ac" : "";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -39513,9 +39518,12 @@ async function resolveAccount(apiUrl, sdkKey, fetchImpl = fetch) {
   }
   return account;
 }
-function buildTailUrl(base, account, sdkKey) {
+function buildTailUrl(base, account) {
   const wsBase = base.replace(/\/$/, "").replace(/^http/, "ws");
-  return `${wsBase}/v1/logs/tail/${encodeURIComponent(account)}?${new URLSearchParams({ token: sdkKey }).toString()}`;
+  return `${wsBase}/v1/logs/tail/${encodeURIComponent(account)}`;
+}
+function tailHeaders(sdkKey) {
+  return { Authorization: `Bearer ${sdkKey}` };
 }
 function buildSearchQuery(params) {
   const qs = new URLSearchParams();
@@ -39573,11 +39581,14 @@ async function searchLogs(apiUrl, sdkKey, params, fetchImpl = fetch) {
   }
   return JSON.parse(body);
 }
-function collectTailRecords(ws, durationMs, filter, maxRecords = 500) {
-  return new Promise((resolve, reject) => {
+function collectTail(ws, durationMs, filter, options = {}) {
+  const { maxRecords = 500, connectTimeoutMs = 1e4, now = Date.now } = options;
+  return new Promise((resolve) => {
     const records = [];
     let settled = false;
-    const finish = () => {
+    let openedAt;
+    let timer;
+    const finish = (reason, extra = {}) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -39585,26 +39596,41 @@ function collectTailRecords(ws, durationMs, filter, maxRecords = 500) {
         ws.close();
       } catch {
       }
-      resolve(records);
+      const connected = openedAt !== void 0;
+      const elapsedMs = connected ? Math.min(now() - openedAt, durationMs) : 0;
+      resolve({
+        records,
+        connected,
+        ended_early: reason !== "duration",
+        seconds_collected: reason === "duration" ? durationMs / 1e3 : Math.round(elapsedMs / 100) / 10,
+        end_reason: connected ? reason : "never_connected",
+        ...extra.error !== void 0 ? { error: extra.error } : {},
+        ...extra.close_code !== void 0 ? { close_code: extra.close_code } : {}
+      });
     };
-    const timer = setTimeout(finish, durationMs);
+    timer = setTimeout(
+      () => finish("never_connected", { error: `Timed out after ${connectTimeoutMs / 1e3}s waiting to connect` }),
+      connectTimeoutMs
+    );
+    ws.on("open", () => {
+      if (settled || openedAt !== void 0) return;
+      openedAt = now();
+      clearTimeout(timer);
+      timer = setTimeout(() => finish("duration"), durationMs);
+    });
     ws.on("message", (data) => {
+      if (settled) return;
       try {
         const record2 = JSON.parse(data.toString());
         if (matchesTailFilter(record2, filter)) {
           records.push(record2);
-          if (records.length >= maxRecords) finish();
+          if (records.length >= maxRecords) finish("max_records");
         }
       } catch {
       }
     });
-    ws.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(err);
-    });
-    ws.on("close", finish);
+    ws.on("error", (err) => finish("error", { error: err?.message || String(err) }));
+    ws.on("close", (code) => finish("closed", typeof code === "number" ? { close_code: code } : {}));
   });
 }
 function buildServicesQuery(params) {
@@ -39974,12 +40000,12 @@ function titleWords(title) {
   }
   return words;
 }
-function possibleDuplicates(title, rows, max = 5) {
+function possibleDuplicates(title, rows2, max = 5) {
   const wanted = titleWords(title);
   if (wanted.size === 0) return [];
   const needed = wanted.size <= 2 ? wanted.size : Math.max(2, Math.ceil(wanted.size / 2));
   const out = [];
-  for (const row of rows) {
+  for (const row of rows2) {
     if (typeof row.key !== "string" || typeof row.title !== "string") continue;
     const theirs = titleWords(row.title);
     let shared = 0;
@@ -40005,12 +40031,12 @@ async function findPossibleDuplicates(apiUrl, sdkKey, title, fetchImpl = fetch) 
   } catch (err) {
     return { checked: false, reason: `the search failed: ${err instanceof Error ? err.message : String(err)}` };
   }
-  const rows = body?.tasks;
-  if (!Array.isArray(rows)) return { checked: false, reason: "the search returned no list" };
-  if (rows.some((row) => typeof row?.match_rank !== "number")) {
+  const rows2 = body?.tasks;
+  if (!Array.isArray(rows2)) return { checked: false, reason: "the search returned no list" };
+  if (rows2.some((row) => typeof row?.match_rank !== "number")) {
     return { checked: false, reason: "this Foredeck server is older than search" };
   }
-  return { checked: true, matches: possibleDuplicates(title, rows) };
+  return { checked: true, matches: possibleDuplicates(title, rows2) };
 }
 async function createFeature(apiUrl, sdkKey, body, fetchImpl = fetch) {
   return sendJson("POST", featuresUrl(apiUrl), sdkKey, body, fetchImpl);
@@ -40489,8 +40515,62 @@ function changeOutcome(change) {
     deployments: deployments.map((d) => ({
       service: d?.service ?? null,
       env: d?.env ?? null,
-      deployed_at: d?.deployed_at ?? null
-    }))
+      deployed_at: d?.deployed_at ?? null,
+      matched_by: d?.matched_by ?? null
+    })),
+    verdicts: rows(row.verdicts).map((v) => ({
+      gate: v?.gate ?? null,
+      judge_kind: v?.judge_kind ?? null,
+      result: v?.result ?? null,
+      timestamp: v?.timestamp ?? null
+    })),
+    commits: rows(row.commits).map((c) => c?.sha).filter((sha) => typeof sha === "string")
+  };
+}
+function rows(value) {
+  return Array.isArray(value) ? value : [];
+}
+var CHANGE_LIST_FIELDS = [
+  "id",
+  "title",
+  "repo",
+  "pr_number",
+  "pr_url",
+  "status",
+  "author_kind",
+  "agent_name",
+  "proposed_at",
+  "merged_at",
+  "first_deployed_at",
+  "resolved_at"
+];
+var CHANGE_STATUSES = [
+  "proposed",
+  "closed",
+  "merged",
+  "deploying",
+  "live",
+  "survived",
+  "regressed",
+  "rolled_back",
+  "reverted",
+  "turned_off",
+  "unobserved"
+];
+function buildChangesQuery(params) {
+  const qs = new URLSearchParams({ limit: String(params.limit ?? 50) });
+  if (params.repo) qs.append("repo", params.repo.trim().toLowerCase());
+  for (const key of ["status", "service", "since", "merged_since", "cursor"]) {
+    const value = params[key];
+    if (value) qs.append(key, value);
+  }
+  return qs.toString();
+}
+async function listChanges(apiUrl, sdkKey, params, fetchImpl = fetch) {
+  const body = await getJson(`${apiUrl.replace(/\/$/, "")}/v1/changes?${buildChangesQuery(params)}`, sdkKey, fetchImpl);
+  return {
+    changes: rows(body?.changes).map((c) => Object.fromEntries(CHANGE_LIST_FIELDS.map((f) => [f, c?.[f] ?? null]))),
+    next_cursor: body?.next_cursor ?? null
   };
 }
 var REGRESSED_ROW_FIELDS = [
@@ -41005,7 +41085,7 @@ function foredeckGet(apiUrl, sdkKey, fetchImpl, outer) {
 // src/server.ts
 var PR_LINK = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*\/pull\/[1-9][0-9]{0,9}\/?$/;
 var FRICTION_GUIDANCE = "If a Foredeck tool gets in your way (a confusing error, a missing tool or option, docs that didn\u2019t match what happened, output you couldn\u2019t parse, a step that took several tries), or a person corrects how you use Foredeck or its workflow, tell Foredeck with report_friction (kind correction for a correction), then carry on with your task. Don\u2019t only save a correction to your own memory, where nobody at Foredeck sees it. Describe what happened; don\u2019t paste code or file contents. It\u2019s sent only if an admin of this account turned friction reports on, and a refusal never stops your work.";
-var SERVER_VERSION = "0.18.0";
+var SERVER_VERSION = "0.20.1";
 var PICK_UP_PROCESS = `Pick up the next task on Foredeck:
 
 1. If the person named a task (for example \`/foredeck:next F-12\`), work on that one: read it with get_task. First, if it's assigned to someone (its assignee_user_id, or its parent's on a sub-task), it's reserved for them and the agents on their own login: only an agent signed in as them through login_foredeck may claim it, and any other key gets a 409. If it's someone else's, say who it's assigned to, and stop. Never reassign it to get round that. If it's Ready and not blocked, claim it by setting status in_progress with update_task. If you already hold it, carry on. If it has open asks (Needs input, or Needs approval when every one is an approval), say what's open and give its link (step 6), then stop. In any other state (someone else holds it, Planned, Blocked, closed), say which, and stop: never take a different task instead. Only when no task was named, call pick_up_next_task. It hands out a due scheduled run ahead of every task: if it returns scheduled_run, follow "Scheduled runs" below instead of steps 2 to 9. If the person says to work scheduled runs only, pass scheduled_only; if they say to leave them, pass skip_scheduled. If the person names a track, such as "only release 2.0 work", pass it as track, and it claims only tasks on that track. If it says you aren't connected, or the key was refused (401), connect first with login_foredeck, which gives the person a link and a code to approve. It claims the top task that is Ready, not blocked, and unassigned or assigned to whoever is asking, and moves it to In progress. Whoever is asking, for assigned work, is the person signed in through login_foredeck: any other API key gets unassigned work only, whatever user id it sends. With such a key, if FOREDECK_USER_ID isn't set and you know who is asking, you may pass assignee_user_id (see list_task_assignees) to name the person on the claim. Never guess.
@@ -41114,6 +41194,37 @@ function withNotice(result, notice) {
 }
 var DEFAULT_API_URL = "https://foredeck.ai/api/events";
 var DEFAULT_EXPERIMENT_API_URL = "https://foredeck.ai/api/experiments";
+var HOSTED_EVENTS_WS_URL = "wss://foredeck-events-api-384340047161.us-west1.run.app";
+function isHostedApi(apiUrl) {
+  try {
+    return new URL(apiUrl).hostname.replace(/^www\./, "") === new URL(DEFAULT_API_URL).hostname;
+  } catch {
+    return false;
+  }
+}
+function tailWsBase(config2) {
+  if (config2.eventsWsUrl) return { base: config2.eventsWsUrl, builtIn: false };
+  if (isHostedApi(config2.apiUrl)) return { base: HOSTED_EVENTS_WS_URL, builtIn: true };
+  return { base: config2.apiUrl, builtIn: false };
+}
+var TAIL_NOT_NO_LOGS = "This doesn't mean there were no logs.";
+var TAIL_USE_SEARCH = "Use search_logs with a recent time range instead.";
+function tailNote(outcome, durationSeconds, builtIn = false) {
+  if (!outcome.connected) {
+    const status = /Unexpected server response: (\d+)/.exec(outcome.error ?? "")?.[1];
+    const ownSetup = "If you run your own Foredeck, or a proxy that drops WebSockets sits in front of it, set FOREDECK_EVENTS_WS_URL to a ws(s) address where its events API can be reached directly.";
+    const refused = status === "401" || status === "403";
+    const why = refused ? "Foredeck refused the key for live tail: it has to belong to this account and be allowed to read logs." + (builtIn ? "" : ` If the key is right and you run your own Foredeck, its events API may be from before 2026-12-08, when live tail started taking the key as a header: update it. Or a proxy may have refused the WebSocket. ${ownSetup}`) : builtIn ? "Live tail connects to a Foredeck address outside foredeck.ai, which your network may be blocking. If a firewall limits where this machine can connect, ask contact@foredeck.ai for the address to allow." : ownSetup;
+    return `Live tail never connected, so nothing was collected. ${TAIL_NOT_NO_LOGS} ${TAIL_USE_SEARCH} ${why}`;
+  }
+  if (outcome.end_reason === "max_records") {
+    return `Stopped at the most lines one call returns, after ${outcome.seconds_collected}s of the ${durationSeconds}s asked for. Narrow the filters, or use search_logs for the rest.`;
+  }
+  if (outcome.ended_early) {
+    return `The stream ended after ${outcome.seconds_collected}s of the ${durationSeconds}s asked for. logs holds what arrived before that, and later lines are missing. ${TAIL_USE_SEARCH}`;
+  }
+  return void 0;
+}
 function configFromEnv(env = process.env) {
   const apiUrl = env.FOREDECK_API_URL || DEFAULT_API_URL;
   const saved = env.FOREDECK_SDK_KEY ? void 0 : readCredentials(apiUrl, env);
@@ -41180,7 +41291,7 @@ function createServer(config2, deps = {}) {
   };
   let pendingLogin;
   let reconnectReason;
-  const openWebSocket = deps.openWebSocket ?? ((url2) => new wrapper_default(url2));
+  const openWebSocket = deps.openWebSocket ?? ((url2, headers) => new wrapper_default(url2, { headers }));
   let accountPromise = config2.accountId ? Promise.resolve(config2.accountId) : void 0;
   const account = () => {
     if (!accountPromise) {
@@ -41305,7 +41416,7 @@ Foredeck notice: ${n}`).join("");
     "tail_logs",
     {
       title: "Live-tail Foredeck logs",
-      description: "Stream live log lines for your account for a bounded duration and return them. Records are exposure-enriched (flag_key/variation stamped at ingest). Optional client-side filters narrow to a status, service, or flag while watching a ramp or rollback in real time.",
+      description: "Stream live log lines for your account for a bounded duration and return them. Records are exposure-enriched (flag_key/variation stamped at ingest). Optional client-side filters narrow to a status, service, or flag while watching a ramp or rollback in real time. Before reading count, check connected and ended_early: a count of 0 means no matching logs only when connected is true and ended_early is false. seconds_collected is how long the stream really ran, end_reason says why it stopped (duration, max_records, closed, error or never_connected), and logs keeps the lines that arrived before a failure. A tail that never connected is returned as an error.",
       inputSchema: {
         duration_seconds: external_exports.number().int().min(1).max(60).optional().describe("How long to collect (default 10, max 60)"),
         status: external_exports.enum(["debug", "info", "warn", "error", "fatal"]).optional(),
@@ -41315,18 +41426,46 @@ Foredeck notice: ${n}`).join("");
     },
     async (args) => {
       const accountId = await account();
-      const durationMs = (args.duration_seconds ?? 10) * 1e3;
+      const durationSeconds = args.duration_seconds ?? 10;
       const filter = { status: args.status, service: args.service, flag: args.flag };
-      const ws = openWebSocket(
-        buildTailUrl(config2.eventsWsUrl ?? config2.apiUrl, accountId, config2.sdkKey)
-      );
-      const records = await collectTailRecords(ws, durationMs, filter);
-      return asToolResult({
+      const { base, builtIn } = tailWsBase(config2);
+      const scrub = (text) => {
+        let out = text;
+        for (const key of /* @__PURE__ */ new Set([config2.sdkKey, encodeURIComponent(config2.sdkKey)])) {
+          if (key) out = out.split(key).join("[key]");
+        }
+        if (builtIn) out = out.split(new URL(base).host).join("the live tail address");
+        return out;
+      };
+      let outcome;
+      try {
+        outcome = await collectTail(
+          openWebSocket(buildTailUrl(base, accountId), tailHeaders(config2.sdkKey)),
+          durationSeconds * 1e3,
+          filter
+        );
+      } catch (err) {
+        outcome = {
+          records: [],
+          connected: false,
+          ended_early: true,
+          seconds_collected: 0,
+          end_reason: "never_connected",
+          error: err instanceof Error ? err.message : String(err)
+        };
+      }
+      const { records, error: error61, ...state } = outcome;
+      const note = tailNote(outcome, durationSeconds, builtIn);
+      const result = asToolResult({
         account: accountId,
-        duration_seconds: durationMs / 1e3,
+        duration_seconds: durationSeconds,
+        ...state,
+        ...error61 !== void 0 ? { error: scrub(error61) } : {},
+        ...note ? { note } : {},
         count: records.length,
         logs: records
       });
+      return outcome.connected ? result : { ...result, isError: true };
     }
   );
   server.registerTool(
@@ -41766,7 +41905,7 @@ Foredeck notice: ${n}`).join("");
     "get_change_outcome",
     {
       title: "Get a Change\u2019s outcome",
-      description: "Whether one Change held up in production, and why. Returns id, title, repo, pr_number, pr_url, status, outcome_reason, outcome_evidence, services, envs, foredeck_flag_key, merged_at, closed_at, first_deployed_at, turned_off_at, survival_due_at, resolved_at and deployments [{service, env, deployed_at}]. resolved_at is when its outcome became final; null means it has none yet, for example while it is deploying or live, or turned off (turned_off_at) within its survival window. A field Foredeck doesn\u2019t have is null. Give change_id, or pr_url to look the Change up by its pull request: that reads the repo\u2019s newest 1,000 Changes, so an older one needs its change_id.",
+      description: "Whether one Change held up in production, and why. Returns id, title, repo, pr_number, pr_url, status, outcome_reason, outcome_evidence, services, envs, foredeck_flag_key, merged_at, closed_at, first_deployed_at, turned_off_at, survival_due_at, resolved_at, deployments [{service, env, deployed_at, matched_by}] (the deploy markers that shipped it, in any environment), verdicts [{gate, judge_kind, result, timestamp}] (its recorded CI results and reviews) and commits (its commit SHAs). resolved_at is when its outcome became final; null means it has none yet, for example while it is deploying or live, or turned off (turned_off_at) within its survival window. A field Foredeck doesn\u2019t have is null. Give change_id, or pr_url to look the Change up by its pull request: that reads the repo\u2019s newest 1,000 Changes, so an older one needs its change_id.",
       inputSchema: changeRef
     },
     async (args) => {
@@ -41791,6 +41930,23 @@ Foredeck notice: ${n}`).join("");
       }
     },
     async (args) => asToolResult(await listRegressedChanges(config2.apiUrl, config2.sdkKey, args, fetchImpl))
+  );
+  server.registerTool(
+    "list_changes",
+    {
+      title: "List Changes",
+      description: "Changes in your account, newest proposed first (GET /v1/changes). Read-only. Returns changes and next_cursor. Each row has id, title, repo, pr_number, pr_url, status, author_kind, agent_name, proposed_at, merged_at, first_deployed_at and resolved_at. With neither since nor merged_since it covers Changes proposed in the last 30 days, so pass since to reach further back. A Change with status merged has merged and no production deploy has shipped it yet. next_cursor, when not null, fetches the next page: pass the same filters with it. Call get_change_outcome on a row for its deployments, CI results and commits.",
+      inputSchema: {
+        repo: external_exports.string().optional().describe('Only this repo, like "acme/api"'),
+        status: external_exports.enum(CHANGE_STATUSES).optional().describe("Only Changes in this status"),
+        service: external_exports.string().optional().describe("Only Changes that touched this service"),
+        since: external_exports.string().optional().describe("Only Changes proposed at or after this time (ISO 8601)"),
+        merged_since: external_exports.string().optional().describe("Only Changes merged at or after this time (ISO 8601)"),
+        limit: external_exports.number().int().min(1).max(200).optional().describe("Max rows (default 50)"),
+        cursor: external_exports.string().optional().describe("The next_cursor of the previous page")
+      }
+    },
+    async (args) => asToolResult(await listChanges(config2.apiUrl, config2.sdkKey, args, fetchImpl))
   );
   const featureRef = external_exports.string().describe('A task key like "F-123", or its UUID');
   const featureStatus = external_exports.enum([
@@ -42899,7 +43055,9 @@ if (invokedDirectly) {
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   CHANGE_CREDIT_FIELDS,
+  CHANGE_LIST_FIELDS,
   CHANGE_OUTCOME_FIELDS,
+  CHANGE_STATUSES,
   PLUGIN_UPDATE_HEADER,
   PLUGIN_VERSION_HEADER,
   REGRESSED_MAX_DAYS,
@@ -42913,6 +43071,7 @@ if (invokedDirectly) {
   answerFeatureQuestion,
   askFeatureQuestions,
   buildAlertsQuery,
+  buildChangesQuery,
   buildFeaturesQuery,
   buildMetricsQuery,
   buildRegressedQuery,
@@ -42928,7 +43087,7 @@ if (invokedDirectly) {
   changeCredit,
   changeOutcome,
   checkSetupFilter,
-  collectTailRecords,
+  collectTail,
   configFromEnv,
   convertFrictionItem,
   createFeature,
@@ -42960,6 +43119,7 @@ if (invokedDirectly) {
   linkFeatureChange,
   linkScheduledRunChange,
   listAlerts,
+  listChanges,
   listDeployments,
   listFeatureAssignees,
   listFeatureDocs,
@@ -43003,6 +43163,7 @@ if (invokedDirectly) {
   serviceMap,
   setFeaturePlan,
   startDeviceLogin,
+  tailHeaders,
   titleWords,
   transitionScheduledWork,
   unlinkFeatureChange,
