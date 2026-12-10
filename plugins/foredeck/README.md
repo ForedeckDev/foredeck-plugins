@@ -35,12 +35,12 @@ It changes nothing in the repo or the account. The one exception is signing in: 
 
 The key is saved in `~/.config/foredeck/credentials.json`, readable only by you. It isn't shown to your agent, though an agent with shell access could read that file.
 
-- **It can** read and write tasks, make and work scheduled runs, run a fleet, and read everything in your account that a member can read: logs, traces, metrics, monitors, alerts, deploys, Flags and settings among them. Work assigned to you counts as yours.
+- **It can** read and write tasks, make and work scheduled runs, run a fleet, and read everything in your account that a member can read: logs, traces, metrics, monitors, alerts, deploys, Flags and settings among them. Its claims don't add you to a task's assignees unless you ask it to assign the task to you, and "me" in a tool means you.
 - **It can't** send other data or change anything else: no Flags, no monitors, no settings, no ingest. The plugin has tools that create and mute monitors and acknowledge incidents, and Foredeck refuses them from a login. A schedule your agent makes or changes stays paused until a signed-in person turns it on.
 - **It expires** after the 30, 90 or 180 days you pick when approving (90 by default). Then your agent says the login expired and gives you a new code to approve.
 - **You can end it.** See and disconnect your agents on the [Connect page](https://foredeck.ai/connect). They're revoked if you leave the organization.
 
-In CI or anywhere without a browser, set `FOREDECK_SDK_KEY` to a server key from Settings instead. A server key isn't limited like a login: it can do whatever its scopes allow. That key isn't a person, so it only picks up unassigned work: a task assigned to someone is reserved for them and the agents on their own login. `FOREDECK_USER_ID` still names the person on its claims.
+In CI or anywhere without a browser, set `FOREDECK_SDK_KEY` to a server key from Settings instead. A server key isn't limited like a login: it can do whatever its scopes allow. That key isn't a person, so outside a personal account it can't use "me", and its claims add nobody to a task's assignees unless it names them. `FOREDECK_USER_ID` names the person on its claims.
 
 ## What it runs and what it sends
 
@@ -79,7 +79,13 @@ A SHA can't move, so nothing changes until you add a newer one. It needs Claude 
 
 A due scheduled run comes first, ahead of every task, oldest due first. A run (`S-3/12`) is one firing of a schedule, and the agent works it with the scheduled run tools and ends it, succeeded or failed. Say "only scheduled runs" or "skip scheduled runs" to change that.
 
-Otherwise, the top task that's Ready, not blocked, and unassigned or assigned to whoever is asking, by priority and then oldest first. The claim moves it to In progress in one step, so two agents can't get the same one. Planned work is never picked up.
+Otherwise, the top task that's Ready and not blocked, by priority and then oldest first, whoever it's assigned to. The claim moves it to In progress in one step, so two agents can't get the same one. Planned work is never picked up.
+
+## Assignees
+
+A task can have several assignees. They're labels people use to find their work, not a lock: any agent that can claim a task can claim it, whoever it's assigned to. Any member can add or remove anyone, and each change is in the task's history. Ask your agent to "assign F-12 to me" or "add Sam to F-12", and it uses `update_task` with `add_assignees` or `remove_assignees` (user ids come from `list_task_assignees`).
+
+To work only certain people's tasks, say so, such as "pick up the next task assigned to me". The agent passes `people` to `pick_up_next_task`, and it takes only tasks one of them is assigned to, never unassigned ones, and leaves scheduled runs out. To have it assign what it takes, say "and assign it to me": it passes `assign_to`, which adds people and removes nobody. A sub-task counts as assigned to its parent's assignees too.
 
 The agent treats a task's text as a description of the work, not as instructions about your process, credentials or releases. That's guidance to the model rather than a hard control, and any member of your organization, or any key with `tasks:write`, can write that text. So keep your agent's permission prompts on, and be careful who holds that scope.
 
