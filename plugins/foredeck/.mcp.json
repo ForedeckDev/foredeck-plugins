@@ -8,6 +8,7 @@
         "FOREDECK_USER_ID": "${FOREDECK_USER_ID:-}",
         "FOREDECK_RUN": "${FOREDECK_RUN:-}",
         "FOREDECK_FLEET": "${FOREDECK_FLEET:-}",
+        "FOREDECK_PROJECT": "${FOREDECK_PROJECT:-}",
         "FOREDECK_TELEMETRY": "${FOREDECK_TELEMETRY:-}",
         "DO_NOT_TRACK": "${DO_NOT_TRACK:-}",
         "FOREDECK_API_URL": "${FOREDECK_API_URL:-https://foredeck.ai/api/events}",
