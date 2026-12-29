@@ -39503,7 +39503,7 @@ var EMPTY_COMPLETION_RESULT = {
 
 // src/build.ts
 var BUILD_SHAPE = /^[0-9a-f]{7,40}(-dirty)?$/;
-var BUILD = BUILD_SHAPE.test("b66afabd48b0") ? "b66afabd48b0" : "";
+var BUILD = BUILD_SHAPE.test("7682ad372aff") ? "7682ad372aff" : "";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -39823,7 +39823,8 @@ function buildUiEventsQuery(params) {
     ["variation", params.variation],
     ["q", params.q],
     ["limit", params.limit],
-    ["offset", params.offset]
+    ["offset", params.offset],
+    ["audience", params.audience]
   ];
   for (const [key, value] of scalars) {
     if (value !== void 0 && value !== null && `${value}` !== "") {
@@ -39852,7 +39853,8 @@ function buildUiMetricsQuery(params) {
     ["interval", params.interval],
     ["page_path", params.page_path],
     ["variation", params.variation],
-    ["flag_key", params.flag_key]
+    ["flag_key", params.flag_key],
+    ["audience", params.audience]
   ];
   for (const [key, value] of scalars) {
     if (value !== void 0 && value !== null && `${value}` !== "") {
@@ -41874,7 +41876,7 @@ var GITHUB_PR = String.raw`https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0
 var GITLAB_MR = String.raw`https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+` + String.raw`(?::[0-9]{1,5})?(?:/[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}){2,20}/-/merge_requests/[1-9][0-9]{0,9}/?`;
 var PR_LINK = new RegExp(`^(?:${GITHUB_PR}|${GITLAB_MR})$`);
 var FRICTION_GUIDANCE = "If a Foredeck tool gets in your way (a confusing error, a missing tool or option, docs that didn\u2019t match what happened, output you couldn\u2019t parse, a step that took several tries), or a person corrects how you use Foredeck or its workflow, tell Foredeck with report_friction (kind correction for a correction), then carry on with your task. Don\u2019t only save a correction to your own memory, where nobody at Foredeck sees it. Describe what happened; don\u2019t paste code or file contents. It\u2019s sent only if an admin of this account turned friction reports on, and a refusal never stops your work. report_friction is only for Foredeck\u2019s own tools. If something in the project you\u2019re working on gets in your way instead (a flaky test, a slow build, missing setup docs), and it isn\u2019t worth a task, use report_project_friction, which keeps the report in this account. It\u2019s invite only for now, so it may say nothing was stored: don\u2019t try again.";
-var SERVER_VERSION = "0.34.0";
+var SERVER_VERSION = "0.35.0";
 var PICK_UP_PROCESS = `Pick up the next task on Foredeck:
 
 1. If the person named a task (for example \`/foredeck:next F-12\`), work on that one: read it with get_task. Its assignees are labels people use to find their work, not a reservation: you may claim it whoever it's assigned to, without changing them. If it's Ready and not blocked, claim it by setting status in_progress with update_task. If you already hold it, carry on. If it has open asks (Needs input, or Needs approval when every one is an approval), say what's open and give its web_url (step 6), then stop. In any other state (someone else holds it, Planned, Blocked, closed), say which, and stop: never take a different task instead. Only when no task was named, call pick_up_next_task. It hands out a due scheduled run ahead of every task: if it returns scheduled_run, follow "Scheduled runs" below instead of steps 2 to 9. If the person says to work scheduled runs only, pass scheduled_only; if they say to leave them, pass skip_scheduled. If the person names a track, such as "only release 2.0 work", pass it as track, and it claims only tasks on that track. If it says you aren't connected, or the key was refused (401), connect first with login_foredeck, which gives the person a link and a code to approve. It claims the top task that is Ready and not blocked, whoever it's assigned to, and moves it to In progress. If the person says to work only certain people's tasks, such as "only mine", pass them as people, and it claims only tasks one of them is assigned to (on the task or its parent), never unassigned ones. If they say to assign what you take to someone, pass assign_to, which adds them and removes nobody. Both take user ids from list_task_assignees, or "me" for the person signed in through login_foredeck. A scheduled run follows people too: it qualifies when its schedule is assigned to one of them or to nobody. assign_to never changes a schedule's assignee. With an API key that isn't a person's login, if FOREDECK_USER_ID isn't set and you know who is asking, you may pass assignee_user_id to name the person on the claim; it assigns nobody. Never guess a user id.
@@ -42517,7 +42519,7 @@ Foredeck notice: ${n}`).join("");
     "query_ui_events",
     {
       title: "Query Foredeck UI events",
-      description: 'Search raw front-end UI events: page_view, click, custom_action, error, web_vital, session_start, session_end \u2014 the same data behind the UI event explorer. Events carry page_path, session, and optional flag-exposure context (flag_key/variation), so you can pull "errors on /checkout from the treatment group" when evaluating a ramp. Returns { events, total }, newest first.',
+      description: 'Search raw front-end UI events: page_view, click, custom_action, error, web_vital, session_start, session_end \u2014 the same data behind the UI event explorer. Events carry page_path, session, and optional flag-exposure context (flag_key/variation), so you can pull "errors on /checkout from the treatment group" when evaluating a ramp. Returns { events, total }, newest first. Covers everyone by default; pass audience "visitors" to leave out your own team, or "team" for only them.',
       inputSchema: {
         event_type: external_exports.enum(["page_view", "click", "custom_action", "error", "web_vital", "session_start", "session_end"]).optional(),
         page_path: external_exports.string().optional().describe('Exact page path, e.g. "/checkout"'),
@@ -42530,7 +42532,10 @@ Foredeck notice: ${n}`).join("");
         start: external_exports.string().optional().describe("ISO-8601 start of time range"),
         end: external_exports.string().optional().describe("ISO-8601 end of time range"),
         limit: external_exports.number().int().min(1).max(1e3).optional().describe("Max rows (default 100, max 1000)"),
-        offset: external_exports.number().int().min(0).optional()
+        offset: external_exports.number().int().min(0).optional(),
+        audience: external_exports.enum(["visitors", "team", "all"]).optional().describe(
+          'Whose events: "visitors", "team" (browsers that sent an fd_team-tagged event in the window) or "all" (default "all")'
+        )
       }
     },
     async (args) => asToolResult(await queryUiEvents(config2.apiUrl, config2.sdkKey, args, fetchImpl))
@@ -42539,7 +42544,7 @@ Foredeck notice: ${n}`).join("");
     "query_ui_metrics",
     {
       title: "Query Foredeck UI metrics",
-      description: 'Timeseries of UI-derived release-health metrics: page_views, clicks, sessions, error_rate, or a Core Web Vital (web_vital_LCP / web_vital_CLS / web_vital_INP / web_vital_TTFB / web_vital_FCP \u2014 vitals return p50/p75/p95 per bucket; watch p75). Filter by page_path and/or flag_key+variation to evaluate front-end release health per variation during a ramp \u2014 e.g. "did p75 INP degrade for treatment?" before deciding to roll back.',
+      description: `Timeseries of UI-derived release-health metrics: page_views, clicks, sessions, error_rate, or a Core Web Vital (web_vital_LCP / web_vital_CLS / web_vital_INP / web_vital_TTFB / web_vital_FCP \u2014 vitals return p50/p75/p95 per bucket; watch p75). Filter by page_path and/or flag_key+variation to evaluate front-end release health per variation during a ramp \u2014 e.g. "did p75 INP degrade for treatment?" before deciding to roll back. Counts visitors only by default, so your own team's browsing doesn't skew the numbers; pass audience "team" or "all" to see them.`,
       inputSchema: {
         metric: external_exports.enum([
           "page_views",
@@ -42557,7 +42562,10 @@ Foredeck notice: ${n}`).join("");
         interval: external_exports.string().optional().describe('Time bucket, e.g. "5 minutes", "1 hour" (default "1 hour")'),
         page_path: external_exports.string().optional().describe('Scope to one page path, e.g. "/checkout"'),
         flag_key: external_exports.string().optional().describe("Scope to events carrying this flag-exposure context"),
-        variation: external_exports.string().optional().describe('Variation name, e.g. "treatment"')
+        variation: external_exports.string().optional().describe('Variation name, e.g. "treatment"'),
+        audience: external_exports.enum(["visitors", "team", "all"]).optional().describe(
+          'Whose events: "visitors", "team" (browsers that sent an fd_team-tagged event in the window) or "all" (default "visitors")'
+        )
       }
     },
     async (args) => asToolResult(await queryUiMetrics(config2.apiUrl, config2.sdkKey, args, fetchImpl))
